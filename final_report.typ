@@ -55,8 +55,9 @@
 #let agents = (
   (id: "mcts", name: "MCTS", short: "MCTS", who: "Roddy", color: rgb("#1f6fb4")),
   (id: "alpha-beta-learned", name: "Alpha-beta, learned", short: "AB-L", who: "Raklovits", color: rgb("#d1495b")),
-  (id: "alpha-beta-handcrafted", name: "Alpha-beta, handcrafted", short: "AB-H", who: "Raklovits", color: rgb("#e8912d")),
-  (id: "network-mcts", name: "Network-guided MCTS", short: "N-MCTS", who: "Roddy", color: rgb("#2a9d8f")),
+  (id: "alpha-beta-handcrafted", name: "Alpha-beta, handcrafted", short: "AB-H",
+    who: "Raklovits", color: rgb("#2a9d8f")),
+  (id: "network-mcts", name: "Network-guided MCTS", short: "N-MCTS", who: "Roddy", color: rgb("#ff922f")),
   (id: "allis", name: "Allis rules", short: "Allis", who: "Raklovits", color: rgb("#8d6a9f")),
   (id: "perfect", name: "Solver, 1 s", short: "Solver", who: "Raklovits", color: rgb("#222222")),
   (id: "network", name: "Network alone", short: "Network", who: "Roddy", color: rgb("#6a994e")),
@@ -170,9 +171,9 @@ on a board with known answers can still play well on a larger board. To study th
 checked it against 73,557 published positions without a single error, and used it to label 106,898 
 positions on 8×7. We then compared agents from four families (search, search with a learned 
 evaluation, a neural network, and strategy rules) by how often they pick a best move according to 
-the solver and by a tournament of 2,800 games on 9×8. We found that there was almost no loss in 
-knowledge transfer. A convolutional network that saw only 8×7 positions picked a best move in 92.4% 
-of the 8×7 test positions and in 91.0% of the 9×8 test positions. However, the accuracy of single 
+the solver and by a tournament of 2,800 games on 9×8. A convolutional network trained only on
+8×7 positions picked a best move on 92.4% of the 8×7 held-out positions and 91.0% of the late
+9×8 positions. However, the accuracy of single
 moves did not decide the games. The search agents won the tournament, with Monte Carlo tree 
 search at 740 Elo and alpha-beta search with a learned evaluation at 722 Elo, while the network 
 alone finished near the random baseline at 37 Elo. The same network reached 647 Elo when it guided a 
@@ -187,8 +188,8 @@ Connect Four is a game for two players on an upright board. The players take tur
 player drops one stone into a column, where it falls to the lowest empty cell. The first player to 
 make a line of four stones, in a row, column, or diagonal, wins, and a full board with no such line is 
 a draw. In this project the input is a position, which is the board together with the player to move, 
-and the output is one column to play. For example, if the opponent has three stones in a line and the 
-fourth cell can be filled on the next turn, the correct output is the column of that cell.
+and the output is one column to play. For example, if the opponent can win on the next turn by
+playing in one column, the agent must block that column unless it can win immediately.
 
 The standard board has 7 columns and 6 rows. It is a win for the first player under perfect play
 as solved by Allis and, independently, Allen in 1988 @allis1988 @tromp. Tromp later solved the larger
@@ -199,25 +200,25 @@ approx 2 times 10^34$ for 9×8. Our solver needed more than 30 minutes for some 
 only six stones on the board, and we estimate that a full solution of 9×8 would take about 15 years on 
 our hardware. This makes 9×8 a useful test board because an agent cannot look up the answer there.
 
-If agents learn on a board where a solver gives the correct answer, do they also play well on a larger 
-board where no solver can help? And if some methods transfer better than others, why? To find out,
-we trained on 8×7 and tested on 9×8. We found that every agent kept its move accuracy on the new 
-board, that the agents that search were far stronger in games than the agents that do not, and that 
-the three best agents were so close to each other that their order changed with the start positions. 
-Our contributions are:
+If agents learn on a board where a solver gives the correct answer, do they also play well on a larger
+board where the solver cannot reliably finish early-game positions within the one-second move limit?
+And if some methods transfer better than others, why? To find out, we trained on 8×7 and tested on
+9×8. The agents had similar move accuracy on the two test sets, while search agents were much stronger
+in games than agents without search. The order of the three best agents changed with the start 
+positions. Our contributions are:
 
 + An exact solver for any board size, with 0 errors on 73,557 published positions, and three labeled
-data sets that it made: 106,898 training positions and 2,000 opening positions on 8×7, and 9,990
+datasets that it made: 106,898 training positions and 2,000 opening positions on 8×7, and 9,990
 late positions on 9×8.
 + Eight agents from four families on one shared interface, which include a logistic regression and a
 convolutional network that we trained on 8×7 labels only.
-+ A transfer study with two measures, move accuracy against exact labels and a 9×8 tournament,
++ A transfer study with two measures: move accuracy against exact labels and a 9×8 tournament.
 
-= Related Work
+= Related work
 
 *Solvers for Connect Four.* Allis solved 7×6 with a program that applies nine strategy rules, such
 as claimeven, together with conspiracy-number search and search tables @allis1988. Tromp later solved 
-many board sizes by search and published a data set of 67,557 labeled 7×6 positions @tromp @uci. Pons 
+many board sizes by search and published a dataset of 67,557 labeled 7×6 positions @tromp @uci. Pons
 described the design of a modern solver step by step: alpha-beta search @knuth1975, a board stored as 
 bits, a good move order, and a table of positions that the search has already seen @pons. Our solver 
 follows this design. All of this work measures play on a single board size, whereas we ask what 
@@ -234,7 +235,8 @@ losses in the tree @winands2008, and we use a small form of this idea.
 guided agent learns from solver labels instead of from self-play to guide search. A fully 
 convolutional network has no layer with a fixed input size @long2015, so it can read a board of any 
 size. KataGo uses this property to train one network on many Go board sizes @wu2019, while we train on 
-one size only and test on a size that the network never saw. We rank the agents with Elo ratings @elo1978, which we fit with the Bradley-Terry model @bradley1952.
+one size only and test on a size that the network was not trained on. We rank the agents with Elo 
+ratings @elo1978, which we fit with the Bradley-Terry model @bradley1952.
 
 
 = Methods
@@ -264,7 +266,7 @@ one size only and test on a size that the network never saw. We rank the agents 
     [MCTS speed and time, time scaling, network size and training, board size study (Section 4.4)],
     rule,
     [Both],
-    [Problem formulation, board engine, data sets, accuracy and tournament programs. (Section 3.1)],
+    [Problem formulation, board engine, datasets, accuracy and tournament programs. (Section 3.1)],
     [`board.rs`, `dataset.rs`, `accuracy.rs`, `tournament.rs`],
     [Main results (Section 4.2)],
     heavy,
@@ -272,7 +274,7 @@ one size only and test on a size that the network never saw. We rank the agents 
   caption: [Overview of individual contributions.],
 ) <tab:members>
 
-== Problem Formulation and Shared Components
+== Problem formulation and shared components
 
 *Task.* A position $s$ is a board together with the player to move, and the legal actions $A(s)$ are
 the columns that are not full. With perfect play from both players, each position has an exact
@@ -297,13 +299,13 @@ than one correct move, so a random legal move is already correct in about 70% of
 
 *Shared software.* The board engine stores a position as two bit patterns, one for the stones of the
 player to move and one for all stones. It uses 64 bits for boards up to 8×7 and 128 bits for 9×8,
-and the same code runs for every size. All agents use the same interface, where we input a position and
-output a column.
+and the same code runs for every size. We give each agent a position and a time limit, and it returns
+a legal column.
 
 *Data.* We made positions by playing random games in which a player never makes a move that lets the
 opponent win at once, and we removed duplicates and mirror images. The solver from Section 3.2 then
 labeled each position on a cloud computer with 192 virtual CPUs, with a limit of 3,600 s for each
-position. @tab:data lists the three sets. Each line of a data file holds the moves, the result for
+position. @tab:data lists the three datasets. Each line of a data file holds the moves, the result for
 the player to move, and the result of each column. In the line `4673247653511662 + --+-+-+-`, for
 example, the player to move wins, and columns 3, 5 and 7 are the winning moves.
 
@@ -314,7 +316,7 @@ example, the player to move wins, and columns 3, 5 and 7 are the winning moves.
     columns: 6,
     align: (left, center, center, right, center, left),
     heavy,
-    table.header([*Set*], [*Board*], [*Stones*], [*Positions*], [*Win / draw / loss*], [*Use*]),
+    table.header([*Dataset*], [*Board*], [*Stones*], [*Positions*], [*Win / draw / loss*], [*Use*]),
     rule,
     [Training], [8×7], [14--44], [106,898], [60,555 / 3,888 / 42,455],
     [Training (96,209), held-out (10,689)],
@@ -322,10 +324,10 @@ example, the player to move wins, and columns 3, 5 and 7 are the winning moves.
     [Late 9×8], [9×8], [24--60], [9,990], [5,702 / 148 / 4,140], [Test only],
     heavy,
   ),
-  caption: [The labeled data sets. The results are for the player to move.],
+  caption: [The labeled datasets. The results are for the player to move.],
 ) <tab:data>
 
-== Exact Solver and Knowledge-Based Agents (TJ Raklovits)
+== Exact solver and knowledge-based agents (TJ Raklovits)
 
 *Exact solver.* The solver is a depth-first search with alpha-beta pruning @knuth1975 over the three
 possible results. Pruning lets the search skip branches that cannot change the result. The solver
@@ -338,8 +340,8 @@ result of each position that the search has already seen. Each slot holds two po
 needed the most work and the most recent one. To label a position, the solver runs one search for each 
 legal column.
 
-*Solver agent.* this agent asks the solver for the result of each legal column until the
-deadline and plays the column with the best proven result. An unfinished column ranks above a proven 
+*Solver agent.* The solver agent evaluates legal columns until the deadline and plays the column
+with the best proven result. An unfinished column ranks above a proven
 loss, and the nearest column to the center wins a tie. So when the solver cannot finish, this agent 
 plays the column nearest to the center that is not a proven loss.
 
@@ -347,10 +349,10 @@ plays the column nearest to the center that is not a proven loss.
 limit and scores the positions at the limit. It searches to depth 1, then 2, then 3, and so on until
 the deadline, and it plays the best move of the last depth that it completed. A win scores higher the
 sooner it comes. All other positions get a score that is a linear function of four threat counts:
-$ V_w (s) = w^top f(s), \ f(s) = (t_"own"^"good", t_"own"^"other", t_"opp"^"good", t_"opp"^"other"). $ <eq:eval>
-Here $t_"own"$ counts the threats of the player to move and $t_"opp"$ counts the threats of the
-opponent. The split into good rows and other rows comes from the parity (odd or even) rule of Allis
-@allis1988. Near the end of a game the players must fill the columns in turn, so the row of a threat
+$ V_w (s) = w^top f(s), \ f(s) = (t_"own"^"good", t_"own"^"other", t_"opp"^"good", t_"opp"^"other"). $ 
+<eq:eval> Here $t_"own"$ counts the threats of the player to move and $t_"opp"$ counts the threats of 
+the opponent. The split into good rows and other rows comes from the parity (odd or even) rule of Allis 
+@allis1988. Near the end of a game the players must fill the columns in turn, so the row of a threat 
 decides which player gets to play there. A row is good for a player if that player gets its cells
 when all other columns are filled first. On a board with $C$ columns and $R$ rows, a cell in row $r$
 (counted from 0 at the bottom) of the last open column is filled after $(C - 1) R + r$ stones, so it
@@ -377,10 +379,11 @@ opponent if that cell is on a good row and the move is safe, (4) play the safe m
 balance of good-row threats, and (5) play the column nearest to the center. A move is safe if it
 does not let the opponent win at once. The agent uses only this subset of the nine rules of Allis.
 
-== Sampling and Neural Agents (Andrew Roddy)
+== Sampling and neural agents (Andrew Roddy)
 
 *Safe random.* This baseline plays a move that wins at once if one exists, and otherwise a move that
-blocks a win of the opponent. In all other positions it plays a random legal move. We based our Elo scale on this as the zero value.
+blocks a win of the opponent. In all other positions it plays a random legal move. We based our
+Elo scale on this as the zero value.
 
 *Monte Carlo tree search.* MCTS builds a tree of positions in memory, and each simulation has four
 steps. It first goes down the tree from the current position, and at each node it selects the child
@@ -421,11 +424,11 @@ runs far fewer simulations in the same time.
 
 = Experiments
 
-== Experimental Setup
+== Experimental setup
 
-*Data and splits.* We used the three sets in @tab:data. We chose the shape of the network on a
-validation part of the training lines, and we did not use the held-out lines, the opening set, or the
-9×8 set to make any decision.
+*Data and splits.* We used the three datasets in @tab:data. We chose the shape of the network on
+validation positions from the training dataset. We did not use the held-out positions, the opening
+dataset, or the late 9×8 dataset to make any decision.
 
 *Metrics.* We use three measures. The first is move accuracy (@eq:acc) with 95% Wilson intervals
 @wilson1927. The second is wins kept: the agent plays 8×7 games against the exact solver, starting
@@ -444,7 +447,7 @@ tournament has 2,800 games. Safe random is the baseline agent. For move accuracy
 random legal move, and for the evaluation fit, it is a model that always predicts the most common
 result.
 
-== Main Results
+== Main results
 
 #let main-rows = agents.map(a => (
   a,
@@ -500,12 +503,12 @@ result.
 95% interval is at most ±2.0 points. Each agent played 700 tournament games.],
 ) <tab:main>
 
-*Transfer.* @tab:main gives the main results. All agents kept their accuracy on the 9×8 board. The
-network changed from 92.4% to 91.0% on a board size that was not part of its training, and the two
-alpha-beta agents and MCTS stayed at 99% on both boards. The learned evaluation, which learned its
-four weights on 8×7, was a little better than the handcrafted evaluation on 8×7 and equal to it on
-9×8. Because the two boards have different position sets, small differences between the columns do
-not show a real change.
+*Transfer.* @tab:main gives the main results. Each agent had similar move accuracy on the 8×7 held-out
+positions and the late 9×8 positions. The network scored 92.4% and 91.0% on these sets, respectively,
+and the two alpha-beta agents and MCTS scored about 99% on both. The learned evaluation, which learned
+its four weights on 8×7, was a little better than the handcrafted evaluation on 8×7 and equal to it
+on 9×8. Because the sets contain different positions, small differences between their accuracies
+do not establish a change in performance.
 
 *Accuracy is not strength.* The order in the tournament is very different from the order by
 accuracy. The solver agent had 97.8% accuracy on late 9×8 positions but won only 23% of its games,
@@ -538,7 +541,9 @@ ahead of the handcrafted evaluation by 32 Elo, but its interval (−10 to +73) i
 #let phases = ("10-12", "14-15", "16-20", "21-26", "27-32", "33-38", "39-44")
 #let phase-points(id) = phases.enumerate().map(((i, phase)) => (
   i,
-  float(accuracy(if i == 0 { "openings_8x7" } else { "train_8x7 held-out" }, id, phase: phase).accuracy),
+  float(
+    accuracy(if i == 0 { "openings_8x7" } else { "train_8x7 held-out" }, id, phase: phase).accuracy
+  ),
 ))
 
 #pair(
@@ -572,21 +577,22 @@ ahead of the handcrafted evaluation by 32 Elo, but its interval (−10 to +73) i
         yticks: ((0.7, "70"), (0.8, "80"), (0.9, "90"), (1.0, "100")),
         xlabel: [stones on the board],
         ylabel: [move accuracy on 8×7 (%)],
-        series: ("perfect", "mcts", "alpha-beta-learned", "network-mcts", "network", "allis").map(id => (
+        series: ("perfect", "mcts", "alpha-beta-learned", "network-mcts", "network", "allis").map(
+         id => (
           label: if id == "perfect" { "Solver, 1 s" } else { agent(id).short },
           color: agent(id).color,
           pts: phase-points(id),
         )),
         legend-columns: 3,
       ),
-      caption: [Move accuracy on 8×7 by the number of stones (opening set at 10-12 stones, held-out
-        set for the others).],
+      caption: [Move accuracy on 8×7 by the number of stones (opening dataset at 10-12 stones,
+        held-out positions from the training dataset for the others).],
     ) <fig:phase>
   ],
 )
 
-*Accuracy by phase.* @fig:phase shows the accuracy by the number of stones on the board. When 27 or more 
-stones are on the board, the solver agent is correct, but it falls to 80.7% in the openings, where
+*Accuracy by phase.* @fig:phase shows the accuracy by the number of stones on the board. When 27 or 
+more stones are on the board, the solver agent is correct, but it falls to 80.7% in the openings, where
 it cannot finish in 1 s. The agents that search with a time limit lose only a few points in the
 openings. The network is the only agent whose accuracy does not rise late in the game, and in the
 openings network-guided MCTS has the best accuracy of all agents (94.6%).
@@ -648,15 +654,19 @@ labels two times, on the laptop and on the cloud computer, and found 0 differenc
         xlabel: [search depth (moves)],
         ylabel: [move accuracy (%)],
         series: (
-          (label: "8×7, handcrafted", color: agent("alpha-beta-handcrafted").color, pts: depth-points("8x7", "alpha-beta-handcrafted")),
-          (label: "8×7, learned", color: agent("alpha-beta-learned").color, pts: depth-points("8x7", "alpha-beta-learned")),
-          (label: "9×8, handcrafted", color: agent("alpha-beta-handcrafted").color, dash: "dashed", pts: depth-points("9x8", "alpha-beta-handcrafted")),
-          (label: "9×8, learned", color: agent("alpha-beta-learned").color, dash: "dashed", pts: depth-points("9x8", "alpha-beta-learned")),
+          (label: "8×7, handcrafted", color: agent("alpha-beta-handcrafted").color,
+            pts: depth-points("8x7", "alpha-beta-handcrafted")),
+          (label: "8×7, learned", color: agent("alpha-beta-learned").color,
+            pts: depth-points("8x7", "alpha-beta-learned")),
+          (label: "9×8, handcrafted", color: agent("alpha-beta-handcrafted").color,
+            dash: "dashed", pts: depth-points("9x8", "alpha-beta-handcrafted")),
+          (label: "9×8, learned", color: agent("alpha-beta-learned").color,
+            dash: "dashed", pts: depth-points("9x8", "alpha-beta-learned")),
         ),
         legend-columns: 2,
       ),
-      caption: [Move accuracy of alpha-beta at a fixed depth, on the first 1,000 positions of the
-        held-out set (8×7) and of the late set (9×8).],
+      caption: [Move accuracy of alpha-beta at a fixed depth, on the first 1,000 held-out 8×7
+        positions and the first 1,000 late 9×8 positions.],
     ) <fig:depth>
   ],
 )
@@ -683,7 +693,8 @@ move). The curves for 9×8 have the same shape. More depth still wins games, how
 (10 against 8) of the points.
 
 #let fit(setting, metric) = val("logistic_fit", "8x7", "alpha-beta-learned", setting, metric)
-#let duel(depth) = pick("handcrafted_vs_learned_duel", "9x8", "alpha-beta-handcrafted", "both depth " + str(depth), "score")
+#let duel(depth) = pick("handcrafted_vs_learned_duel", "9x8", "alpha-beta-handcrafted",
+  "both depth " + str(depth), "score")
 #let ablation(board, setting) = pick("allis_ablation", board, "allis", setting, "score")
 #let interval(row) = box[#pct(float(row.value)) #text(size: 7pt)[(#pct(float(row.ci_low))--#pct(float(row.ci_high)))]]
 
@@ -697,9 +708,12 @@ move). The curves for 9×8 have the same shape. More depth still wins games, how
         heavy,
         table.header([*Model*], [*Acc. (%)*], [*Log loss*]),
         rule,
-        [Most common result], pct(fit("constant", "held_out_accuracy")), fix(fit("constant", "held_out_log_loss"), d: 3),
-        [Handcrafted weights], pct(fit("handcrafted (calibrated)", "held_out_accuracy")), fix(fit("handcrafted (calibrated)", "held_out_log_loss"), d: 3),
-        [Learned weights], strong(pct(fit("learned", "held_out_accuracy"))), strong(fix(fit("learned", "held_out_log_loss"), d: 3)),
+        [Most common result], pct(fit("constant", "held_out_accuracy")),
+        fix(fit("constant", "held_out_log_loss"), d: 3),
+        [Handcrafted weights], pct(fit("handcrafted (calibrated)", "held_out_accuracy")),
+        fix(fit("handcrafted (calibrated)", "held_out_log_loss"), d: 3),
+        [Learned weights], strong(pct(fit("learned", "held_out_accuracy"))),
+        strong(fix(fit("learned", "held_out_log_loss"), d: 3)),
         heavy,
       ),
       caption: [Prediction of the result of a position (win or not) on the 10,689 held-out
@@ -812,9 +826,13 @@ scale, so small changes between time limits are not certain.
           [0.1 s], [1 s], [0.1 s], [1 s],
         ),
         rule,
-        [MCTS], budget("8x7", "mcts", 100), budget("8x7", "mcts", 1000), budget("9x8", "mcts", 100), budget("9x8", "mcts", 1000),
-        [Network-guided MCTS], budget("8x7", "network-mcts", 100), budget("8x7", "network-mcts", 1000), budget("9x8", "network-mcts", 100), budget("9x8", "network-mcts", 1000),
-        [Network alone], table.cell(colspan: 2, budget("8x7", "network", 100)), table.cell(colspan: 2, budget("9x8", "network", 100)),
+        [MCTS], budget("8x7", "mcts", 100), budget("8x7", "mcts", 1000),
+        budget("9x8", "mcts", 100), budget("9x8", "mcts", 1000),
+        [Network-guided MCTS], budget("8x7", "network-mcts", 100),
+        budget("8x7", "network-mcts", 1000), budget("9x8", "network-mcts", 100),
+        budget("9x8", "network-mcts", 1000),
+        [Network alone], table.cell(colspan: 2, budget("8x7", "network", 100)),
+        table.cell(colspan: 2, budget("9x8", "network", 100)),
         heavy,
       ),
       caption: [Move accuracy (%) by time for each move, on 600 held-out positions (8×7) and 300
@@ -852,7 +870,8 @@ keeps 96% and has 647 Elo (@tab:main). The search raised the move accuracy from 
 sets.
 
 #let sizes = ("4x4", "5x4", "6x5", "7x6", "8x7", "9x8")
-#let size-order = ("mcts", "alpha-beta-learned", "alpha-beta-handcrafted", "network-mcts", "perfect", "allis", "network", "safe-random")
+#let size-order = ("mcts", "alpha-beta-learned", "alpha-beta-handcrafted", "network-mcts",
+  "perfect", "allis", "network", "safe-random")
 #let shares = {
   let points = (:)
   let count = (:)
@@ -911,7 +930,7 @@ three best agents depends on the start positions.
 
 = Discussion
 
-*Why accuracy did not decide the games.* A game is a chain of moves, and one bad move can lose it.
+*Why accuracy did not decide the games.* A single missed win or block can lose a game.
 An agent that is correct in 91% of its moves makes no error in 20 moves with a probability of only
 $0.91^20 approx 0.15$. The errors of the network are also not random: it has no rule for a win in
 one move, so it sometimes misses a win or a block that a search of depth 2 always finds. This
@@ -921,11 +940,11 @@ reason lies in our measure. The 9×8 labels exist only for positions with 24 or 
 games are decided earlier. The solver agent shows this limit most clearly, because it is almost
 perfect where we can measure it and weak where we cannot.
 
-*What transferred, and why.* All of the knowledge in our agents is local. A threat, the parity of a
-row, and a 3×3 filter do not depend on the width or the height of the board, and MCTS and the solver
-have no knowledge of the board size at all. This is why the differences between 8×7 and 9×8 in
-@tab:main are small. The logistic regression learned only four numbers, and these numbers describe
-threats, so they are as valid on 9×8 as on 8×7. Its limit is that it can only reweigh the features
+*What transferred, and why.* The learned agents use threats, row parity, and 3×3 filters rather than
+parameters tied to an 8×7 input shape. MCTS and the solver search on either board without training.
+Their move accuracies are similar on the two test sets in @tab:main. The logistic regression learned
+only four numbers, and these numbers describe threats, so they also apply on 9×8. Its limit is that
+it can only reweigh the features
 that we chose. The network can find new features, but after 12 epochs of training on positions from
 random games it was only about as accurate as a search of depth 1 with four features (@fig:depth).
 
@@ -943,7 +962,7 @@ MCTS. First, one pass through our network costs much more than a random playout,
 search runs far fewer simulations. Second, the network trained on positions with 14 to 44 stones,
 while the tournament starts at 4 to 6 stones, so the first moves are outside its training data.
 Third, the network learned from positions of random games, not from positions that strong agents
-reach. The opening set hints at what is possible: at 10 to 12 stones, the guided agent was the most
+reach. The opening dataset hints at what is possible: at 10 to 12 stones, the guided agent was the most
 accurate of all agents.
 
 *The claimeven surprise.* We expected the claimeven rule to help, because it is the best-known rule
@@ -964,12 +983,10 @@ than 30 minutes each), and the network is small and trained for only 12 epochs.
 
 = Conclusion
 
-We trained Connect Four agents on the solved 8×7 board and tested them on the 9×8 board, which
-is not solved. Three results are clear. First, on a board that we cannot solve, search wins: the
-four agents that search with a time limit were far above all agents that do not. Second, the
-knowledge from 8×7 transferred to 9×8 with almost no loss, both for four learned weights and for a
-network with 186,627 weights. Third, knowledge is most useful as a guide for search, since the same
-network went from 37 to 647 Elo when a tree search used it. For future work, the most important
+On 9×8, the four search agents finished well above the agents that did not search. The network
+trained only on 8×7 had 92.4% move accuracy on the 8×7 held-out positions and 91.0% on the late
+9×8 positions. The learned four-weight evaluation also transferred without retraining. The same
+network rose from 37 to 647 Elo when it guided MCTS instead of playing alone. The most important next
 steps are a larger network trained for longer, training positions from self-play that include the
 opening, and the full rule set of Allis. An opening book for 8×7 would also help, because it would
 let us measure the early game, where the games are decided.
