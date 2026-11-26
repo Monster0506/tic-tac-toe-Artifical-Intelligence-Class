@@ -40,7 +40,9 @@ impl Plugin for PresenterPlugin {
         app.init_resource::<Presenter>()
             .add_systems(OnEnter(Mode::Slides), start_clock)
             .add_systems(Update, (toggle, track_slide, update).chain().run_if(in_state(Mode::Slides)))
-            .add_systems(Update, forget_closed);
+            // Check the previous window before toggle reserves a new entity. Its Window
+            // component is not queryable until Bevy flushes toggle's spawn commands.
+            .add_systems(Update, forget_closed.before(toggle));
     }
 }
 
