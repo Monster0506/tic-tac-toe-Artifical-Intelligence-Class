@@ -1,7 +1,7 @@
 //! Presenter window: N during the slides opens a second window (drag it to your own
 //! screen) with this slide's speaker notes, its time budget, the talk clock and what
 //! comes next. The projector keeps showing only the 3D slides. N again, or closing the
-//! window, puts it away.
+//! window, puts it away. Ctrl + and Ctrl - zoom its text, Ctrl 0 resets.
 
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
@@ -22,6 +22,18 @@ struct Presenter {
     /// When the current slide was first shown, and which slide that was.
     slide_started: f32,
     slide: usize,
+    /// Text zoom in steps of `ZOOM_STEP`; 0 is the design size. Kept while the window
+    /// is away, so reopening it keeps the presenter's choice.
+    zoom: i32,
+}
+
+const ZOOM_STEP: f32 = 1.1;
+const ZOOM_RANGE: std::ops::RangeInclusive<i32> = -6..=12;
+
+impl Presenter {
+    fn zoom(&self) -> f32 {
+        ZOOM_STEP.powi(self.zoom)
+    }
 }
 
 #[derive(Component)]
@@ -33,13 +45,25 @@ enum Readout {
     Next,
 }
 
+impl Readout {
+    /// Font size at zoom 0.
+    const fn size(&self) -> f32 {
+        match self {
+            Self::Slide => 22.0,
+            Self::Clock => 30.0,
+            Self::SlideClock | Self::Next => 18.0,
+            Self::Notes => 24.0,
+        }
+    }
+}
+
 pub struct PresenterPlugin;
 
 impl Plugin for PresenterPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Presenter>()
             .add_systems(OnEnter(Mode::Slides), start_clock)
-            .add_systems(Update, (toggle, track_slide, update).chain().run_if(in_state(Mode::Slides)))
+            .add_systems(Update, (toggle, zoom, track_slide, update).chain().run_if(in_state(Mode::Slides)))
             // Check the previous window before toggle reserves a new entity. Its Window
             // component is not queryable until Bevy flushes toggle's spawn commands.
             .add_systems(Update, forget_closed.before(toggle));
@@ -51,15 +75,16 @@ fn start_clock(time: Res<Time>, mut presenter: ResMut<Presenter>) {
     presenter.started.get_or_insert(now);
 }
 
-fn text(value: &str, size: f32, colour: Color) -> impl Bundle {
+fn text(readout: Readout, zoom: f32, colour: Color) -> impl Bundle {
     (
-        Text::new(value),
+        Text::default(),
         TextFont {
             font: ui_font(),
-            font_size: FontSize::Px(size),
+            font_size: FontSize::Px(readout.size() * zoom),
             ..default()
         },
         TextColor(colour),
+        readout,
     )
 }
 
@@ -94,6 +119,7 @@ fn toggle(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>, mut presenter
             RenderTarget::Window(WindowRef::Entity(window)),
         ))
         .id();
+    let zoom = presenter.zoom();
     let root = commands
         .spawn((
             Node {
@@ -113,16 +139,37 @@ fn toggle(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>, mut presenter
                 ..default()
             })
             .with_children(|top| {
-                top.spawn((text("", 22.0, ACCENT_INK), Readout::Slide));
-                top.spawn((text("", 30.0, TEXT), Readout::Clock));
+                top.spawn(text(Readout::Slide, zoom, ACCENT_INK));
+                // One line at any zoom: the slide title beside it wraps instead.
+                top.spawn((text(Readout::Clock, zoom, TEXT), TextLayout::no_wrap()));
             });
-            root.spawn((text("", 18.0, MUTED), Readout::SlideClock));
-            root.spawn((text("", 24.0, TEXT), Readout::Notes, Node { flex_grow: 1.0, ..default() }));
-            root.spawn((text("", 18.0, FAINT), Readout::Next));
+            root.spawn(text(Readout::SlideClock, zoom, MUTED));
+            root.spawn((text(Readout::Notes, zoom, TEXT), Node { flex_grow: 1.0, ..default() }));
+            root.spawn(text(Readout::Next, zoom, FAINT));
         })
         .id();
     presenter.window = Some(window);
     presenter.parts = vec![camera, root];
+}
+
+/// Ctrl + / Ctrl - (main row or keypad) zoom the notes text; Ctrl 0 resets it.
+fn zoom(keys: Res<ButtonInput<KeyCode>>, mut presenter: ResMut<Presenter>) {
+    if !keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+        return;
+    }
+    let step = if keys.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd]) {
+        presenter.zoom + 1
+    } else if keys.any_just_pressed([KeyCode::Minus, KeyCode::NumpadSubtract]) {
+        presenter.zoom - 1
+    } else if keys.any_just_pressed([KeyCode::Digit0, KeyCode::Numpad0]) {
+        0
+    } else {
+        return;
+    };
+    let step = step.clamp(*ZOOM_RANGE.start(), *ZOOM_RANGE.end());
+    if presenter.zoom != step {
+        presenter.zoom = step;
+    }
 }
 
 /// Restarts the slide timer whenever the slide changes. R (back to the first slide)
@@ -150,7 +197,7 @@ fn update(
     time: Res<Time>,
     deck: Res<Deck>,
     presenter: Res<Presenter>,
-    mut texts: Query<(&Readout, &mut Text, &mut TextColor)>,
+    mut texts: Query<(&Readout, &mut Text, &mut TextColor, &mut TextFont)>,
 ) {
     if presenter.window.is_none() {
         return;
@@ -162,7 +209,8 @@ fn update(
     // Where the talk should be by the start of this slide.
     let planned: u32 = SLIDES[..deck.index].iter().map(|slide| slide.seconds()).sum();
     let budget = f32::from(u16::try_from(slide.seconds()).unwrap_or(u16::MAX));
-    for (readout, mut text, mut colour) in &mut texts {
+    let zoom = presenter.zoom();
+    for (readout, mut text, mut colour, mut font) in &mut texts {
         let (value, tint) = match readout {
             Readout::Slide => (
                 format!(
@@ -209,6 +257,10 @@ fn update(
         }
         if colour.0 != tint {
             colour.0 = tint;
+        }
+        let size = FontSize::Px(readout.size() * zoom);
+        if font.font_size != size {
+            font.font_size = size;
         }
     }
 }
